@@ -1,0 +1,162 @@
+#ifndef BOOTINFO_H
+#define BOOTINFO_H
+
+#include <stdint.h>
+#include <stdio.h>
+
+#define COL8_000000 0x00000000
+#define COL8_C6C6C6 0x00C6C6C6
+#define COL8_FFFFFF 0x00FFFFFF
+#define COL8_848484 0x00848484
+#define COL8_008484 0x00008484
+
+#define		ADR_IDT		0x00270000
+
+#define		PIC0_ICW1	0x0020
+#define		PIC0_OCW2	0x0020
+#define		PIC0_IMR 	0x0021
+#define		PIC0_ICW2	0x0021
+#define		PIC0_ICW3	0x0021
+#define		PIC0_ICW4	0x0021
+#define		PIC1_ICW1	0x00a0
+#define		PIC1_OCW2	0x00a0
+#define		PIC1_IMR 	0x00a1
+#define		PIC1_ICW2	0x00a1
+#define		PIC1_ICW3	0x00a1
+#define		PIC1_ICW4	0x00a1
+
+typedef struct {
+    uint64_t magic;              /* 0x00 */
+    uint64_t fb_base;            /* 0x08 */
+    uint64_t fb_size;            /* 0x10 */
+    uint32_t hres;               /* 0x18 */
+    uint32_t vres;               /* 0x1C */
+    uint32_t ppsl;               /* 0x20 */
+    uint32_t pixel_format;       /* 0x24 */
+    uint32_t red_mask;           /* 0x28 */
+    uint32_t green_mask;         /* 0x2C */
+    uint32_t blue_mask;          /* 0x30 */
+    uint64_t memmap_phys;        /* 0x38 */
+    uint64_t memmap_size;        /* 0x40 */
+    uint64_t memmap_desc_size;   /* 0x48 */
+    uint32_t memmap_desc_ver;    /* 0x50 */
+} BOOT_INFO;
+
+void io_hlt(void);
+
+
+union InterruptDescriptorAttribute {
+    uint16_t data;
+    struct {
+        uint16_t interrupt_stack_table : 3;
+        uint16_t : 5;
+        uint16_t type : 4;
+        uint16_t : 1;
+        uint16_t descriptor_privilege_level : 2;
+        uint16_t present : 1;
+    } __attribute__((packed)) bits;
+} __attribute__((packed));
+
+struct InterruptDescriptor {
+    uint16_t offset_low;
+    uint16_t segment_selector;
+    union InterruptDescriptorAttribute attr;
+    uint16_t offset_middle;
+    uint32_t offset_high;
+    uint32_t reserved;
+} __attribute__((packed));
+
+struct FIFO8 {
+    unsigned char *buf;
+    int p;      
+    int q;      
+    int size;   
+    int free;   
+    int flags;  
+};
+
+void fifo8_init(struct FIFO8 *fifo, int size, unsigned char *buf);
+int fifo8_put(struct FIFO8 *fifo, unsigned char data);
+int fifo8_get(struct FIFO8 *fifo);
+int fifo8_status(struct FIFO8 *fifo);
+
+#define PORT_KEYDAT           0x0060
+#define PORT_KEYSTA           0x0064
+#define PORT_KEYCMD           0x0064
+#define KEYSTA_SEND_NOTREADY  0x02
+#define KEYCMD_WRITE_MODE     0x60
+#define KBC_MODE              0x47
+#define KEYCMD_SENDTO_MOUSE   0xd4
+#define MOUSECMD_ENABLE       0xf4
+
+struct MOUSE_DEC {
+    unsigned char buf[3], phase;
+    int x, y, btn;
+};
+
+#define PAGE_SIZE           0x1000ULL
+#define PAGE_MASK           (PAGE_SIZE - 1)
+#define MEM_ALIGN_UP(x)     (((uint64_t)(x) + PAGE_MASK) & ~PAGE_MASK)
+
+/* 
+ *
+ * 0x0000000 - 0x00FFFFF  低 1MB（BIOS/UEFI 保留）
+ * 0x0100000 - 0x01FEFFF  asmhead 原始字节（作废）
+ * 0x01FF000 - 0x01FFFFF  内核临时栈
+ * 0x0200000 - 0x05FFFFF  kernel 预留 4MB
+ * 0x0600000 - 0x0FFFFFF  memman 可用
+ * 0x1000000 - 0x2FFFFFF  磁盘映像副本 32MB（与 efi.img 一致）
+ * 0x3000000 - 物理上界    memman 可用
+ *
+ */
+#define KERNEL_BASE         0x0000000000200000ULL
+#define KERNEL_RESERVED     0x0000000000400000ULL
+#define KERNEL_LIMIT        (KERNEL_BASE + KERNEL_RESERVED)
+#define DISK_IMAGE_ADDR     0x0000000001000000ULL
+#define DISK_IMAGE_SIZE     0x0000000002000000ULL
+
+/* UEFI内存描述符（与UEFI规范EFI_MEMORY_DESCRIPTOR一致，每个40字节）*/
+#define EFI_CONVENTIONAL_MEMORY  7
+
+struct EfiMemoryDescriptor {
+    uint32_t type;
+    uint32_t pad;
+    uint64_t physical_start;
+    uint64_t virtual_start;
+    uint64_t number_of_pages;
+    uint64_t attribute;
+};
+
+#define MEMMAN_FREES 256
+
+struct FREEINFO {
+    uint64_t addr;
+    uint64_t size;
+};
+
+struct MEMMAN {
+    int frees;
+    int maxfrees;
+    uint64_t lostsize;
+    int losts;
+    struct FREEINFO free[MEMMAN_FREES];
+};
+
+void     memman_init(struct MEMMAN *man);
+uint64_t memman_total(struct MEMMAN *man);
+uint64_t memman_alloc(struct MEMMAN *man, uint64_t size);
+int      memman_free(struct MEMMAN *man, uint64_t addr, uint64_t size);
+
+void     mem_init(void);
+uint64_t mem_alloc(uint64_t size);
+int      mem_free(uint64_t addr, uint64_t size);
+uint64_t mem_total(void);
+
+
+
+
+
+
+#define BOOT_INFO_MAGIC 0x424F4F54
+
+#endif
